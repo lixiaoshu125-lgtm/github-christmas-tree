@@ -1,0 +1,16 @@
+# Part MAIN: film/main.js and film/index.html (first read steps/film.md, then look at the style picture)
+
+film/main.js is the working film of the tree. Two other sessions write film/sky.js and film/lake.js at the same time. Your work, in this order, one small edit per change:
+
+1. PUT TOGETHER. index.html loads sky.js and lake.js before main.js, each may still be missing: then the film must work without it. main.js calls SkyPart.build and LakePart.build once and their update(t, k) in every picture before drawing, k = how far the lamps are on. Remove from main.js: old sky dome, small stars behind, the old row of far trees, the old ground plane, glow plane and shadow plane (LakePart brings the island; until it exists keep a simple flat snow disc of radius 5.2, 0.35 high). Tree, trunk and gifts stand on the island. Fog off or very weak from 60 units on. Falling snow stays, but fewer and finer.
+2. CAMERA as in film.md: whole tree with star takes 65 % of the picture height, star tip at 15 %, foot of the tree at 80 % at most. Slow move around and slightly back, at rest from 11.8 s on.
+3. TEXT as in the picture: four groups in one row at the bottom: number gold (about #ffd873), bold, letter height 6 % of the picture height; below it the word in white capitals, letter height 2.5 %: COMMITS, STARS, NEW REPOS, FOLLOWERS. Under COMMITS a third very small line: own repos, 2026. Numbers with thousands comma, from the data at run time, no name. Font sizes depend on the picture height only. Behind them a soft dark gradient over the lowest 22 % of the picture. Fades in from 11.6 to 12.1 s and stays to the end. Never over the gifts.
+4. LAMPS wound in a slanting line as in the picture: about 6 turns, each turn clearly tilted (left lower, right higher, alternating a little), distances between turns not equal, lying on the branches, hanging a little between points; partly hidden by branches. Plus the small scattered ones, fewer. Warm gold, same brightness as now.
+5. BALLS: evenly spread over the whole height, not touching each other, half in front of the needles, red and gold, very few green, large below and 60 % of that at the top, about 55 in all. Now the top is crowded.
+6. TREE: branches with clear layers like in the picture: outer clusters longer, dark gaps between the layers, green clearly visible.
+7. SPARK: core at most 1 % of the picture height, halo at most 6 %, fixed size whatever the distance, a tail of golden points getting smaller. Its light on the tree a third of now. No frame may turn white.
+8. STAR: thickness and facets: each of the ten triangles has a different brightness, golden, with small warm halo and fine rays. Hidden small dark star at the tip before 10 s: remove.
+9. GIFTS: 7 to 9 around the foot on the island, more in front left and front right, red and gold with ribbons and bows, none cut off, none under the text.
+At t = 0 the tree is dark green with snow on branches, seen clearly in moon light, never a black shape. window.renderAt set before READY.
+Picture: node tools/fast.mjs "user=torvalds&t=13" --page film/index.html --out film --limit 30, look at tmp/film.png after points 1, 3, 5 and 9. Compare with style1.png.
+Say "Main finished." and stop.

@@ -1,0 +1,2 @@
+# SKY: the aurora has vanished since 01:50: shader error "g3 undeclared identifier". Repair it first, then picture with film/index.html at t=13 ("user=torvalds&t=13", --page film/index.html --out sky).
+Then the far forest: now it is the brightest thing, white and too large. Snow on it only a fifth as bright, tree height half, three times as many, mist at the foot. Then the mountains: a third as bright, ridges with dark rock, higher left and right.

@@ -1,0 +1,9 @@
+# Repairs for classes 1 to 3 (only film/main.js, three small edits)
+
+The six pictures were looked at. The order of the classes is right. Classes 4, 5 and 6 stay exactly as they are. Edit at once, one place at a time, read the lines again before each edit, because someone else also works in this file. No random call may be added, removed or moved.
+
+1. The lower half of the tree is bluish black in classes 1 to 3, with a black hole in the middle low down. It must be a calm, deep green tree that can be read everywhere, at every second from the first to the last. The cold light from the front is much too weak for it: the extra part of the moon light that depends on `cold` becomes about 1.5 instead of 0.30, and the light from sky and ground (HemisphereLight, 0.23) gets an extra part of about 0.9 times `cold`. With glow 1 or more `cold` is 0, so classes 5 and 6 don't change. In class 4 use at most a third of it.
+2. Balls of classes 1 to 3 start too high. Heights: spread evenly from 0.95 to 5.5 instead of 2.10 to 6.0. The star ornaments the same way, from 1.2 to 5.2, at heights between the balls.
+3. Balls and stars of classes 1 to 3 stand in vertical lines, because the angle has only three values. For the ornaments on the seen side the angle runs through the whole seen side, from -0.95 to +0.95 around camAng, in the order of the golden section (index times 0.618, only the part after the comma), so neighbours in height are far apart sideways and none is above another. Stars use the same rule shifted by 0.31. The rest goes behind as today.
+
+node --check. Then two pictures: node tools/fast.mjs "sample=c0&t=13" --page film/index.html --out d0 --limit 45 and "sample=c300&t=13" with --out d2. Look: green and readable down to the lowest branches, not black, ornaments also low and in the middle, no line? If it is still dark, raise the two values of point 1. Then write "Repairs finished." and stop. Don't commit.

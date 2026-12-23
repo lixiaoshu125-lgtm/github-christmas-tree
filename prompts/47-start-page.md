@@ -1,0 +1,19 @@
+# A start page where people paste their GitHub link
+Change only: film/index.html, film/main.js (only the few lines at the very end from "var user = qs.get" on, and the end of play()), film/js/data.js (only a time limit in get()), and the new file film/start.js. Read film/index.html, film/main.js from "function boot" to the end, film/js/data.js function get and cleanName. Edit at once, no long planning. Plain script, no modules, no packages.
+
+When the address has none of user, sample, t: the start page. In every other case the film behaves exactly as today, and nothing of the start page may appear in a still or a rendered film (t in the address).
+
+1. Look (index.html, a block #start, hidden unless the html element has the class "ask"): in the left half of the picture, vertically a little above the middle, on the night scene:
+   - title, 7.4vh, bold, gold #ffd873: "Grow your GitHub tree"
+   - one line, 3.2vh, white: "Paste your GitHub link, or just type your username."
+   - a wide text field, 3.8vh letters, 8.4vh high, width 40vw, rounded, dark half transparent, thin gold border, white letters, placeholder "github.com/your-name", focused from the start, no autocorrect, no spell check, and a gold button of the same height next to or under it with dark letters: "Grow my tree"
+   - under it one line for messages, 3vh, its place is always kept so nothing jumps.
+   A soft dark gradient on the left keeps the letters easy to read. Same fonts and shadows as the numbers. On a window that is higher than wide: the block is centred at the top, sizes by vw so that it fits a phone.
+2. Behind it the finished tree stands in the right half: main.js builds the scene with the sample edge0 and draws one still picture at t = 13, with the camera's view shifted sideways by cam.setViewOffset, so that the tree stands at about 72 % of the width (not shifted when the window is higher than wide). Numbers, address line and the hint stay hidden. The block with the field is visible at once, the picture behind it fades in when it is ready. When the window changes its size, draw it again.
+3. start.js, window.StartPage = { show(message) }: reads the field when the form is sent (button or Enter). It accepts: https://github.com/NAME, http, www., github.com/NAME/, @NAME, NAME, a repository link github.com/NAME/REPO/anything (NAME is taken), github.com/orgs/NAME, anything after ? or # is ignored, spaces around it are ignored. If nothing usable is left: "That does not look like a GitHub name or link."
+   Then the button is switched off, the message line says "Reading GitHub...", and window.GitHubData.fetchProfile(name) is called. When it works: go to the same page with ?user= and the real spelling data.username (the numbers are in the browser's memory now, so nothing is asked twice). When it fails: button on again, the field keeps its text, focused, and one sentence by err.kind: notfound "No GitHub account called NAME. Check the spelling and try again." ratelimit: the text of the error itself; network "GitHub did not answer. Check your connection and try again." everything else "GitHub sent something unexpected. Please try again in a minute."
+4. In data.js, get(): give up after 20 seconds (AbortController), that counts as "network".
+5. At the end of main.js: with user in the address, no t, and fetchProfile fails: no sample numbers any more, but the start page with the name in the field and the matching sentence. With t in the address everything stays as today.
+6. When the film has ended at 15 s and there is no t in the address: a small link fades in at the top right, 2.6vh, white at 80 %: "Grow another tree". It leads to the page without parameters. Nothing else can be clicked.
+
+node --check the js files. Pictures: node tools/shot.mjs "" --page film/index.html --out st1 --limit 45 , and with 1080x1920 if the tool can do it (--tall). Look at them, repair the worst fault. Then write "Start page finished." and stop. Do not commit.

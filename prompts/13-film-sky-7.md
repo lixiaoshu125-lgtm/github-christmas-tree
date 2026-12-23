@@ -1,0 +1,4 @@
+# SKY, picture of 01:55: rays, far forest and darkness are right now. Keep them.
+
+The course of the aurora is wrong since the noise works: the lower edge makes one deep V to the right of the tree, and nothing is left of the tree. Take the noise part out of the lower edge's height (or make it a tenth). Course at the picture (camera at +14 degrees at t=13, but good for every camera angle of the film): enters at the upper left edge (12 % of the picture height from the top), sinks in small folds to 40 % from the top at the left third, runs weakly behind the tree at 42 %, 38 % at the right third, climbs to the upper right corner. Second sheet a little higher and weaker, other phase. The whole width of the picture is covered. Brightness 1.6 times now, green stronger at the lower edge, violet above. Rays end softly.
+Mountains: ridges and rock, peaks left 24 %, right 20 % of the picture height above the horizon. One round only, then "Sky finished."

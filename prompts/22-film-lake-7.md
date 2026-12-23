@@ -1,0 +1,8 @@
+# LAKE, picture of 01:55: the near pines look like roofs of tin plates. New way, throw the plates away
+
+The Christmas tree in film/main.js has beautiful branches: there four forms of needle clusters (thin cones as needles around a twig, function makeBough and addCone) are placed many times with instancing. Copy this method into lake.js with own names. For each big pine 420 clusters, for each small one 160: 11 layers, in each layer the clusters point outwards and hang down 20 to 30 degrees, radius falls evenly from bottom to the point at the top, outline a little irregular, dark gaps between layers. Needle colour very dark blue-green, lit only by the moon.
+Snow: on 60 % of the clusters lies a snow cushion: a flattened sphere (length 0.55, height 0.16, width 0.34 units, scaled with the cluster, 8 by 6 parts, a little bent by noise), also instanced, light blue at night (0.15, 0.21, 0.34 linear at the brightest, shaded sides 0.05, 0.08, 0.15).
+Big pines smaller than now: 5.5 high, left at x = -11, z = -3, right at x = 11, z = -4, so that they are fully inside the picture or cut by less than a third, and further back smaller ones. They stand on the banks, not on the ice.
+Ice, reflection, island, banks: keep. One picture with film/index.html, then "Lake finished."
+
+Addition after seeing the whole film (tmp/quick_sheet.png): the camera goes from -14 to +14 degrees. The big pines must never cover more than the outer 17 % of the picture on each side at any t, and leave the mountains and the far shore free. So put them further out and back (x about -13 and +13, z about -6), height at most 5.5.

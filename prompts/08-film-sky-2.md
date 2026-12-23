@@ -1,0 +1,7 @@
+# SKY, second round (judged against style1.png)
+
+1. AURORA is only a smooth fog between two lines now. Wanted: a curtain. (a) The sky between must stay DARK blue: the glow above the lower edge falls to nothing after a height of 12 to 25 % of the picture, different along the curve. (b) Vertical rays: multiply the height and brightness with strong fine noise along the curve (three sizes: broad groups, single rays, hair-fine lines), so that bright pillars and dark gaps alternate. (c) The lower edge is no smooth bow: it swings in S-shaped folds, sometimes nearly doubles back, comes down low at left third and right third of the picture and is weak behind the tree. (d) Colour: saturated green (about 0.05, 0.55, 0.28 linear) at the lower edge, turning into violet (0.30, 0.08, 0.45) at the top of the high rays; not grey, not white, not turquoise.
+2. The night is too light. Sky at the top about (0.004, 0.010, 0.030) linear, near the horizon (0.012, 0.035, 0.070). Ground of the test page is not your work.
+3. MOUNTAINS cannot be seen. They must rise high above the forest: left peak 26 % of the picture height above the horizon, right peak 22 %, in the middle 6 %. Snow blue-white in the moonlight, dark rock, two paler ranges behind.
+4. FAR FOREST: too bright, too large, too regular. Half the height, three times as many, very dark blue-green with only little snow, different heights, in thin mist at the foot. The shore under it: dark snow strip, not green.
+Then "Sky finished."

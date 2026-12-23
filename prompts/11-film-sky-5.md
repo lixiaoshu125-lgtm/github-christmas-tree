@@ -1,0 +1,4 @@
+# SKY: cause of the missing rays found
+
+Course and colours of the aurora are now right (picture of 01:47), keep them. The rays are missing because the hash function takes the fractional part of its input first. The noise calls it with whole numbers, so the fraction is always zero and the noise is constant everywhere. Make the hash depend on the whole numbers themselves (for example whole numbers modulo 289, then multiplied and mixed; no fraction of the input at the beginning). Same mistake wherever this function was copied.
+After that the noise is alive in all places: look at a picture and set: ray contrast 0.15 to 1, ray heights different, brightness of the aurora so that it is clearly seen but weaker than the tree lamps. Then the darkness from film-mood.md: mountains and far forest at a third of the present brightness, forest half the height, three times as many. Mountains with ridges, simple is enough.
