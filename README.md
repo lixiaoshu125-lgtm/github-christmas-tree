@@ -122,11 +122,14 @@ The code was written by the model Edge0 145B, from plain English prompts, over m
 prompts are in the folder prompts/. Another AI model measured and checked, wrote most of the later
 prompts, and changed these small things itself:
 
-- start.js: three lines that keep the recording switch in the address.
+- start.js: three lines that keep the recording switch in the address, and the line height of long
+  messages.
 - index.html: the line that loads rest.js, the space under the last line, the dark shade behind
   the form on phones, and the old places of the numbers for pictures with t=.
 - main.js: a guard so that a quick visitor cannot start two trees, the removal of old class names,
-  two values for browsers without graphics acceleration, and one for phones.
+  a
+  short still moment before the film starts, two values for browsers without graphics acceleration,
+  one for slow computers and one for phones.
 - poster.webp and poster-tall.webp: pictures of the page itself, shown until the real tree is
   drawn.
 

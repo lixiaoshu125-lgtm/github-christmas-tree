@@ -106,8 +106,8 @@
     if (!msg) return;
     msg.textContent = t;
     // a long message must be readable, not cut off with dots
-    if (t.length > 60) { msg.style.whiteSpace = "normal"; msg.style.height = "auto"; }
-    else { msg.style.whiteSpace = ""; msg.style.height = ""; }
+    if (t.length > 60) { msg.style.whiteSpace = "normal"; msg.style.height = "auto"; msg.style.lineHeight = "1.35"; msg.style.paddingBottom = "0.2em"; }
+    else { msg.style.whiteSpace = ""; msg.style.height = ""; msg.style.lineHeight = ""; msg.style.paddingBottom = ""; }
   }
 
   // made once, by script, right after the message line; hidden unless it is the

@@ -13,7 +13,7 @@ window.DURATION = 15;
     { name: "light85", q: 0.85, samples: 4, bloom: true, mw: 640, mh: 360, every: 2 },
     { name: "light72", q: 0.72, samples: 4, bloom: true, mw: 640, mh: 360, every: 2 },
     { name: "light60", q: 0.6, samples: 4, bloom: true, mw: 640, mh: 360, every: 2 },
-    { name: "small", q: 0.6, samples: 2, bloom: true, mw: 640, mh: 360, every: 2 },
+    { name: "small", q: 0.6, samples: 2, bloom: true, mw: 640, mh: 360, every: 3 },
     { name: "soft", q: 0.4, samples: 0, bloom: false, mw: 320, mh: 180, every: 12 },
   ];
   var LV = "full", Q = 1, MIRROR_EVERY = 1, frameNo = 0;   // the level in force, and what it means
@@ -968,7 +968,12 @@ window.DURATION = 15;
           for (var li = 0; li < longs.length; li++) if (longs[li][1] > longs[0][1]) longs[0] = longs[li];
           console.info("film: the longest is " + longs[0][0] + ", " + Math.round(longs[0][1]) + " ms");
           window.READY = true;
-          play();
+          renderAt(0);                                          // the first frame of the film, and wait until the card has
+          var gl0 = renderer.getContext();                      // done all the warm-up draws: no pause after the start
+          gl0.readPixels(0, 0, 1, 1, gl0.RGBA, gl0.UNSIGNED_BYTE, new Uint8Array(4));
+          var de = document.documentElement;                    // the dark first frame is shown a moment before the clock starts,
+          de.classList.remove("pending"); de.classList.add("gone");   // so the browser's work for it falls into the still moment
+          setTimeout(function () { if (mine === BOOT) requestAnimationFrame(function () { if (mine === BOOT) play(); }); }, 150);
         };
         // The programs are chosen by the render target that is current when they
         // are built: with null (the screen) three.js uses the renderer's tone
