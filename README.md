@@ -129,7 +129,9 @@ prompts, and changed these small things itself:
 - main.js: a guard so that a quick visitor cannot start two trees, the removal of old class names,
   a
   short still moment before the film starts, two values for browsers without graphics acceleration,
-  one for slow computers and one for phones.
+  one for slow computers and one for phones, and the higher tree on a phone held sideways.
+- lake.js: the mirror picture follows when the view is moved up or down. sound.js: the loudspeaker
+  always shows what you hear.
 - poster.webp and poster-tall.webp: pictures of the page itself, shown until the real tree is
   drawn.
 

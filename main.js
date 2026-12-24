@@ -588,6 +588,8 @@ window.DURATION = 15;
       else cam.setViewOffset(innerWidth, innerHeight, -0.22 * innerWidth, 0, innerWidth, innerHeight);   // the whole picture, only shifted, never
     }                                        // cropped, so the tree keeps its shape
     if (ASK) fitCamera(w, h);                    // with the new view the fov fits the window again
+    else if (!STILL && innerWidth > innerHeight && innerHeight < 520)   // a phone sideways: the tree a little higher, clear of the numbers
+      cam.setViewOffset(innerWidth, innerHeight, 0, 0.09 * innerHeight, innerWidth, innerHeight);
     else if (cam.view && cam.view.enabled) cam.clearViewOffset();   // the film: no shift, even after a start page
     var k = prog(t);                                      // A: one progress for everything, sky and lake too
     if (sky && sky.update) sky.update(t, k);

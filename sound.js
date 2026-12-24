@@ -68,6 +68,7 @@
     audio.muted = true;             // silent until start or a click on the switch
     audio.addEventListener("play", paint);
     audio.addEventListener("pause", paint);
+    audio.addEventListener("volumechange", paint);   // unmuted while the arming still played: no new play event comes
     audio.addEventListener("error", paint);
     return audio;
   }

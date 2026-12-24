@@ -306,7 +306,9 @@
     M1.copy(S1).multiply(cam.matrixWorld).multiply(S1);
     mCam.matrix.copy(M1); mCam.matrixWorld.copy(M1); mCam.matrixWorldInverse.copy(M1).invert();
     mCam.projectionMatrix.copy(cam.projectionMatrix);
-    mCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
+    // a picture moved up or down (phones) must be moved the other way in the mirror
+    mCam.projectionMatrix.elements[9] = -mCam.projectionMatrix.elements[9];
+    mCam.projectionMatrixInverse.copy(mCam.projectionMatrix).invert();
     var prevT = rd.toneMapping, prevE = rd.toneMappingExposure, prevRT = rd.getRenderTarget();
     rd.toneMapping = T.NoToneMapping; rd.toneMappingExposure = 1;
     // the shooting stars never belong in the mirror: hide them by their object,

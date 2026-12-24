@@ -123,7 +123,7 @@
         "font-family:\"Helvetica Neue\", \"Segoe UI\", Arial, sans-serif;" +
         "font-weight:700;font-size:calc(2.8 * var(--u));line-height:1;" +
         "color:#ffd873;letter-spacing:0.02em;" +
-        "background:transparent;border:1px solid rgba(255,216,115,0.75);cursor:pointer;" +
+        "background:rgba(5,8,15,0.72);border:1px solid rgba(255,216,115,0.75);cursor:pointer;" +
         "border-radius:calc(1.2 * var(--u));padding:0 calc(2.6 * var(--u));" +
         "white-space:nowrap;margin-top:calc(1.6 * var(--u));";
       if (msg && msg.parentNode) msg.parentNode.insertBefore(savedBtn, msg.nextSibling);
