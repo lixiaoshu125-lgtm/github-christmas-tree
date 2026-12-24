@@ -1,0 +1,6 @@
+# Growing without loading the page again (only film/start.js)
+1. submit: when the name is valid, call window.TreeSound.arm() at once, still inside the click, if it exists: browsers allow music only from a click.
+2. After the profile has arrived: if window.TreeFilm and window.TreeFilm.grow exist, call window.TreeFilm.grow(data) with the whole profile object instead of location.replace. Only if they do not exist keep the old way. go gets the data for this.
+3. When the error kind is "ratelimit": show the message as now, and below it a second, quieter button with the id "gsaved" and the text "See the tree of Edge0-AI". Make it by script once, right after the message line, hidden in all other cases (also when the visitor sends a new name). Style inline by the script: transparent background, border 1px solid rgba(255,216,115,0.75), colour #ffd873, the same height, rounding, font and padding as #ggo but font size calc(2.8 * var(--u)), margin-top calc(1.6 * var(--u)). A click arms the music as in 1 and grows window.GitHubData.saved() the same way.
+4. The message line is one line with an ellipsis today; long messages must be readable: when it holds a message longer than 60 letters, white-space normal, height auto.
+5. show(message, name, kind) gets a third value; with kind "ratelimit" the button of point 3 is shown too.

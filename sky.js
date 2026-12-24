@@ -177,6 +177,8 @@
   function build(ctx) {
     T = ctx.THREE; scene = ctx.scene; rd = ctx.renderer; var rnd = ctx.rnd;
     cls = typeof ctx.cls === "number" ? ctx.cls : 5;
+    // a second build starts from nothing: the old lists would only grow
+    MATS = []; CURT = [];
     var N = mkN(20261222);
 
     // sky dome

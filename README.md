@@ -69,8 +69,11 @@ repositories.
 
 - The name is not found. Check the spelling.
 - GitHub has a limit of 60 anonymous questions an hour, for one internet address. A person needs 4
-  questions. An organisation needs 2, plus one for each repository. The page tells you when to try
-  again.
+  questions. An organisation needs 2, plus one for each repository that was changed this year. The
+  page tells you in how many minutes to try again, and offers a tree from saved numbers of
+  Edge0-AI. Under that tree stands the date of the numbers: they are not live.
+- The tree grows in slow steps. Your browser probably draws without the graphics card. Turn on
+  "Use graphics acceleration when available" in the settings of the browser and start it again.
 - There is no network. The page cannot get the numbers. Try again when the network is back.
 
 ## Privacy
@@ -78,17 +81,28 @@ repositories.
 The name you type goes only to GitHub's public API. The numbers stay in your own browser for one
 hour. Nothing is sent anywhere else.
 
+## Slow and fast computers
+
+Before the film starts, the page measures the computer for a moment. A fast one gets the full
+picture. A slow one, for example a laptop without its own graphics card, gets a smaller drawing
+size and a simpler mirror picture in the ice. The size never changes while the tree grows. When
+the tree is finished, the still parts are drawn once in the full size of the window, and only the
+lamps, the snow, the stars and the northern lights go on moving.
+
 ## Recording a video
 
-On a slow computer the live film lowers its own drawing size, so that it stays fluent. For a
-recording on a fast computer, add quality=full to the address: index.html?quality=full. The film
-then always draws in the full size of the window and never lowers it. The start page opens as
-usual, and the switch stays in the address when you go on to the film and back. On a computer
-without a graphics card the film can stutter with this switch.
+Add quality=full to the address: index.html?quality=full. The film then always draws in the full
+size of the window. The start page opens as usual, and the switch stays in the address when you go
+on to the film and back. On a computer without a graphics card the film stutters with this switch.
+With t= in the address, for example index.html?sample=edge0&t=13, you get one still picture.
 
 ## Music
 
-The page itself is silent.
+Quiet music begins when you press "Grow my tree". The loudspeaker in the top left corner turns it
+off and on, and the page remembers your choice. When you open a link that already has a name in
+it, browsers do not allow sound before a click: press the loudspeaker.
+
+The page plays sound/jingle.mp3. It is the 67 second version below, made smaller with ffmpeg.
 
 The tune lives in a small file. It makes the sound by calculation, with plain node:
 
@@ -105,8 +119,16 @@ node sound/song.mjs FOLDER long
 ## How it was made
 
 The code was written by the model Edge0 145B, from plain English prompts, over many rounds. The
-prompts are in the folder prompts/. Three lines in start.js, which keep the recording switch in the address,
-were added by another AI model during checking.
+prompts are in the folder prompts/. Another AI model measured and checked, wrote most of the later
+prompts, and changed these small things itself:
+
+- start.js: three lines that keep the recording switch in the address.
+- index.html: the line that loads rest.js, the space under the last line, the dark shade behind
+  the form on phones, and the old places of the numbers for pictures with t=.
+- main.js: a guard so that a quick visitor cannot start two trees, the removal of old class names,
+  two values for browsers without graphics acceleration, and one for phones.
+- poster.webp and poster-tall.webp: pictures of the page itself, shown until the real tree is
+  drawn.
 
 Checking the pictures and rendering the film was done with other tools. Those tools are not in
 this folder.
@@ -116,9 +138,10 @@ this folder.
 - three.js r188, MIT licence. The licence text is in lib/LICENSE-three.txt.
 - The tune is "Jingle Bells", from 1857, public domain.
 
-## Not tested
+## Tested
 
-Phones, Safari, and Firefox.
+Chrome on Windows, with a graphics card built into the processor. Phone sizes, upright and
+sideways, only in the phone simulation of Chrome. Not tested: Safari and Firefox.
 
 ## Licence
 

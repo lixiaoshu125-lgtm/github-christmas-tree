@@ -7,19 +7,57 @@ window.DURATION = 15;
   var ONLY_T = qs.has("t") ? parseFloat(qs.get("t")) : null;
   var SHOW_LINE = qs.get("line") !== "0";
   var tDataStart = performance.now();       // how long GitHub takes to answer
-  var QSTEPS = [1, 0.85, 0.72, 0.6];        // drawing sizes for a laptop without a graphics card:
-                                            // 0.6 of the window is the smallest we ever go to
-  var QI = 0, Q = 1, MIRROR_EVERY = 1, frameNo = 0;
+  var LEVELS = [                            // best first: a level is a whole picture, chosen once,
+                                            // never changed again while the film runs
+    { name: "full", q: 1, samples: 4, bloom: true, mw: 1024, mh: 576, every: 1 },
+    { name: "light85", q: 0.85, samples: 4, bloom: true, mw: 640, mh: 360, every: 2 },
+    { name: "light72", q: 0.72, samples: 4, bloom: true, mw: 640, mh: 360, every: 2 },
+    { name: "light60", q: 0.6, samples: 4, bloom: true, mw: 640, mh: 360, every: 2 },
+    { name: "small", q: 0.6, samples: 2, bloom: true, mw: 640, mh: 360, every: 2 },
+    { name: "soft", q: 0.4, samples: 0, bloom: false, mw: 320, mh: 180, every: 12 },
+  ];
+  var LV = "full", Q = 1, MIRROR_EVERY = 1, frameNo = 0;   // the level in force, and what it means
+  var CHOSEN = "", mirrorNow = false;                      // the level once chosen; mirrorNow: the next frame must draw it
   var curW = 0, curH = 0, UH = [];          // size in force, and every material that uses uH
+  var BOOT = 0;                              // one number for every start: a late step of an older start does nothing
+  var RUN = 0, atRest = false, restT = 15;   // one running number for every loop; the time at rest
+  var oldMats = [];                          // materials of the tree that just was: gone after the first new draw
   var STILL = ONLY_T !== null && isFinite(ONLY_T);   // an address with t=: the approved picture, dot for dot
   var FULL = qs.get("quality") === "full";   // recordings: whole window times dpr, 4 samples, no measuring
   var SAMPLES = 0;                           // samples the composer buffers really have, for window._live
   var H = 6.4;                       // tree height; star tip at 7.0
-  var rnd = (function () { var s = 20261222; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })();
+  var rnd = makeRnd();               // every random number of the tree, from this seed
+  function makeRnd() { var s = 20261222; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
   var GA = 6.283185307 * 0.6180339887, BASE_R = 2.98;
   var U = [];                        // shader materials that need uT / uH
   var sky = null, lake = null, magic = null, env;
-  var renderer = new T.WebGLRenderer({ canvas: document.getElementById("cv"), antialias: true, preserveDrawingBuffer: true });
+  var renderer = new T.WebGLRenderer({ canvas: document.getElementById("cv"), antialias: STILL || FULL, preserveDrawingBuffer: STILL || FULL, powerPreference: "high-performance" });
+  // a lamp that does not reach a point adds nothing, but three.js still runs the whole
+  // direct lighting maths for it: in the live page RE_Direct_Physical leaves at once
+  // when the irradiance is exactly zero. The still picture keeps the original shader.
+  if (!STILL) {
+    var lpp = T.ShaderChunk.lights_physical_pars_fragment;
+    var lpl = "\tvec3 irradiance = dotNL * directLight.color;";
+    if (lpp.indexOf(lpl) >= 0) T.ShaderChunk.lights_physical_pars_fragment = lpp.replace(lpl, lpl + "\n\tif (irradiance.x == 0.0 && irradiance.y == 0.0 && irradiance.z == 0.0) return;");
+    // one real loop for the lamps: take away only the first unroll pragmas, so the
+    // point light loop is written once instead of once per lamp; the other loops
+    // keep theirs. A lamp that cannot reach the point is skipped before the maths.
+    var lfb = T.ShaderChunk.lights_fragment_begin;
+    var lfm = "#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )";
+    var lps = "pointLight = pointLights[ i ];";
+    var lfs = "#pragma unroll_loop_start";
+    var lfe = "#pragma unroll_loop_end";
+    var lf0 = lfb.indexOf(lfm);
+    if (lf0 >= 0) {
+      var lft = lfb.slice(lf0);
+      var lp0 = lft.indexOf(lps), ls0 = lft.indexOf(lfs), le0 = lft.indexOf(lfe);
+      if (lp0 >= 0 && ls0 >= 0 && le0 >= 0) {
+        lft = lft.replace(lfs, "").replace(lfe, "");
+        lft = lft.replace(lps, lps + "\n\t\tvec3 plVec = geometryPosition - pointLight.position;\n\t\tif ( dot( plVec, plVec ) > pointLight.distance * pointLight.distance ) continue;");
+        T.ShaderChunk.lights_fragment_begin = lfb.slice(0, lf0) + lft;
+      }
+    }
+  }
   renderer.setPixelRatio(1);
   // when we draw smaller than the window, the browser has to make the picture bigger
   // smoothly, never in blocks: image-rendering stays auto (nothing else may set it)
@@ -157,6 +195,17 @@ window.DURATION = 15;
       }
     }
     for (var k2 = 0; k2 < KINDS; k2++) { boughMeshes[k2].count = Math.min(CAP, idx[k2]); boughMeshes[k2].instanceMatrix.needsUpdate = true; }
+    // hidden needles still paint their colour: in the live page every bough gets a twin
+    // that writes only depth, so the needles behind are thrown away before the shading.
+    // renderOrder -800: before all opaque things of the tree, after the sky (-1000 to -850).
+    if (!STILL) {
+      var depthMat = new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide });
+      for (var k3 = 0; k3 < KINDS; k3++) {
+        var bm3 = boughMeshes[k3], dm = new T.InstancedMesh(bm3.geometry, depthMat, bm3.count);
+        dm.instanceMatrix = bm3.instanceMatrix; dm.count = bm3.count; dm.frustumCulled = false;
+        dm.renderOrder = -800; scene.add(dm);
+      }
+    }
     for (var bi = BANDS - 1; bi >= 0; bi--) oR[bi] = Math.max(oR[bi], Math.max(0.15, oR[bi + 1] * 0.72));
     var body = new T.Mesh(new T.ConeGeometry(0.45 * BASE_R, H - 0.1, 24, 1), new T.MeshStandardMaterial({ color: 0x0c2718, roughness: 1 }));
     body.position.y = (H - 0.1) / 2 - 0.05; scene.add(body);
@@ -491,30 +540,42 @@ window.DURATION = 15;
     return q;
   }
   function pop(t, st) { var f = (t - st) / 0.5; if (f <= 0) return 0; return f < 1 ? f * (1 + 0.3 * Math.sin(f * Math.PI)) : 1 + 0.015 * Math.sin((t - st) * 1.7); }
-  function askSize() {                            // the start page: always the big picture
-    // window size times devicePixelRatio times 2, never more than 3840 dots on the longer
-    // side, and never less than window size times devicePixelRatio; it is one picture, so
-    // it may take a moment, and the browser makes it smaller smoothly
+  function restSize() {                           // the canvas at rest: the window times devicePixelRatio,
+    // the longer side at most 2560, never smaller than the window times Q; the soft level:
+    // the window times 0.6; the browser makes the picture bigger smoothly
     var d = window.devicePixelRatio || 1;
     var w = Math.max(1, Math.round(innerWidth * d)), h = Math.max(1, Math.round(innerHeight * d));
-    var long = Math.max(w, h), s = long * 2 > 3840 ? 3840 / long : 2;
-    if (s < 1) s = 1;                             // never below window size times dpr
-    return { w: Math.max(1, Math.round(w * s)), h: Math.max(1, Math.round(h * s)) };
+    var long = Math.max(w, h), s = long > 2560 ? 2560 / long : 1;
+    var ww = Math.max(1, Math.round(w * s)), hh = Math.max(1, Math.round(h * s));
+    if (LV === "soft") return { w: Math.max(1, Math.round(innerWidth * 0.6)), h: Math.max(1, Math.round(innerHeight * 0.6)) };
+    var mn = Q;                                   // never below the level's own size
+    return { w: Math.max(ww, Math.max(1, Math.round(innerWidth * mn))),
+             h: Math.max(hh, Math.max(1, Math.round(innerHeight * mn))) };
   }
   function liveSize() {                           // the film: window size times q, rounded
     return { w: Math.max(1, Math.round(innerWidth * Q)), h: Math.max(1, Math.round(innerHeight * Q)) };
   }
-  function liveInfo(ms, frames) {                 // what the checking page reads: also the real size
-    return { q: ASK ? curW / Math.max(1, innerWidth) : Q, frames: frames, ms: ms, w: curW, h: curH, samples: SAMPLES };
+  function fitCamera(w, h) {                      // an upright phone: the whole tree, never squeezed
+    var a = w / Math.max(1, h);                   // only fov and aspect change, the picture keeps its shape
+    cam.aspect = a;
+    cam.fov = a >= 1 ? 38 : Math.max(38, 2 * Math.atan(0.25 / a) * 180 / Math.PI);
+    cam.updateProjectionMatrix();
+  }
+  function liveInfo(ms, frames) {                 // what the checking page reads: also the real size,
+    return { q: ASK ? curW / Math.max(1, innerWidth) : Q, frames: frames, ms: ms, w: curW, h: curH,   // and rest: true at rest
+      samples: SAMPLES, level: LV, rest: atRest };
   }
   function renderAt(t) {
-    t = Math.max(0, Math.min(15, t));
+    // only the still picture is cut at 15 s; in the live page t may go on, so snow,
+    // stars and aurora keep moving - every other thing is finished at 15 s anyway
+    t = STILL ? Math.max(0, Math.min(15, t)) : Math.max(0, t);
     // the canvas fills the window by CSS; we draw at the size of this mode, rounded
-    var sz = ASK ? askSize() : liveSize();
+    var sz = liveSize();
     var w = sz.w, h = sz.h;
     if (w !== curW || h !== curH) {                 // the size changes only when this mode's size changes
       curW = w; curH = h;
-      renderer.setSize(w, h, false); window._composer.setSize(w, h); cam.aspect = w / h;
+      renderer.setSize(w, h, false); window._composer.setSize(w, h);
+      fitCamera(w, h);                            // without it every window that is not 16:9 squeezes the tree
     }
     frameNo++;
     var cu = ease(Math.min(1, t / 11.8));                       // at rest from 11.8 s
@@ -522,9 +583,12 @@ window.DURATION = 15;
     cam.position.set(Math.sin(az) * rad, yy, Math.cos(az) * rad);
     cam.lookAt(0, 3.12 + 0.02 * cu, 0);
     if (ASK) {                                 // the start page: shift the view sideways,
-      if (innerHeight > innerWidth) cam.clearViewOffset();   // the tree at about 72 % of the width:
+      if (innerHeight > innerWidth)              // upright: no shift to the right, the picture goes down
+        cam.setViewOffset(innerWidth, innerHeight, 0, -0.12 * innerHeight, innerWidth, innerHeight);
       else cam.setViewOffset(innerWidth, innerHeight, -0.22 * innerWidth, 0, innerWidth, innerHeight);   // the whole picture, only shifted, never
     }                                        // cropped, so the tree keeps its shape
+    if (ASK) fitCamera(w, h);                    // with the new view the fov fits the window again
+    else if (cam.view && cam.view.enabled) cam.clearViewOffset();   // the film: no shift, even after a start page
     var k = prog(t);                                      // A: one progress for everything, sky and lake too
     if (sky && sky.update) sky.update(t, k);
     var on = Math.min(1, t / 0.35) * Math.min(1, Math.max(0, 1 - (t - 11.9) / 0.15));   // D: out at the big star
@@ -589,11 +653,16 @@ window.DURATION = 15;
     window._bloom.strength = 0.22 + 0.03 * Math.min(1, (t - 3) / 7) + 0.06 * topOn;
     if (magic && magic.update) magic.update(t, k);
     if (lake && lake.update) {
-      for (var kk2 = 0; kk2 < U.length; kk2++) U[kk2].uniforms.uH.value = 576;
+      var mH = window.LakePart && window.LakePart.mirrorHeight ? window.LakePart.mirrorHeight() : 576;   // the ice knows its own picture
+      for (var kk2 = 0; kk2 < U.length; kk2++) U[kk2].uniforms.uH.value = mH;
       lake.update(t, k);
       for (var kk3 = 0; kk3 < U.length; kk3++) U[kk3].uniforms.uH.value = h;
     }
     window._composer.render();
+    if (oldMats.length) {                      // the new tree has been drawn once: now the old materials may go,
+      for (var om = 0; om < oldMats.length; om++) oldMats[om].dispose();   // so the programs are used again
+      oldMats = [];
+    }
     var el = document.getElementById("line"), sh = document.getElementById("shade");
     var lineOn = SHOW_LINE && !ASK;                 // the start page: no numbers, no band, no address
     sh.style.opacity = lineOn ? "1" : "0";             // B: the dark gradient and the numbers are there from frame 0
@@ -604,6 +673,76 @@ window.DURATION = 15;
     document.getElementById("n2").textContent = fmt(Math.floor(data.stars * p));
     document.getElementById("n3").textContent = fmt(Math.floor(data.newRepos * p));
     document.getElementById("n4").textContent = fmt(Math.floor(data.followers * p));
+  }
+  function hasRest() {                            // the picture at rest that still lives: only with rest.js
+    return !!window.RestPart && !!window.RestPart.build && !!window.RestPart.step && !!window.RestPart.draw;
+  }
+  function beginRest(t, done, paint) {            // the big picture, strip by strip, one step per frame
+    var my = ++RUN;                               // a new start ends every old loop
+    atRest = true; restT = t;
+    if (window.LakePart && window.LakePart.setMirror) {   // the ice gets a fresh mirror picture
+      try { window.LakePart.setMirror(1024, 576); mirrorNow = true; } catch (e) { console.log("mirror size failed", e.message); }
+    }
+    renderAt(t);                                  // once more the whole film picture, at this size
+    var sz = restSize();
+    var sharp = (window.devicePixelRatio || 1) >= 2 ? 1 : LV === "full" ? 1.5 : LV === "soft" ? 1 : 1.25;   // the level says how sharp the still is
+    var live = Math.min(1, (innerWidth * Q) / Math.max(1, sz.w));  // the moving glows stay at the film size
+    try {
+      window.RestPart.build({ THREE: T, renderer: renderer, scene: scene, camera: cam, bloom: window._bloom,
+        width: sz.w, height: sz.h, sharp: sharp, live: live, strips: 8 });
+    } catch (e) {                                   // no big picture: the film picture is the rest
+      console.log("rest build failed", e.message);
+      atRest = false;                               // nothing at rest: the film picture stays
+      if (window.LakePart && window.LakePart.drawSize) window.LakePart.drawSize(0, 0);
+      if (done) done();
+      return;
+    }
+    var rs = window.RestPart.size || sz;          // the ice is measured in the big picture
+    var draw = window.LakePart && window.LakePart.drawSize;
+    var go = function () {
+      if (my !== RUN) return;                     // a new start took over: this picture is not wanted
+      var fin = false;
+      if (draw) draw(rs.width, rs.height);        // the ice at the big size only while the strip is built
+      try { fin = window.RestPart.step(); } catch (e) { console.log("rest step failed", e.message); fin = true; }
+      if (draw) draw(0, 0);                       // the ice at the screen again: paint draws the film picture
+      if (paint) paint();                         // until it is finished the caller shows what it showed
+      if (fin) {
+        if (done) done();
+        return;
+      }
+      requestAnimationFrame(go);
+    };
+    requestAnimationFrame(go);
+  }
+  function restFrame(t) {                         // one frame at rest: the still picture, the glows on it
+    var sz = restSize(), w = sz.w, h = sz.h;     // no ornaments, no mirror, no composer
+    if (w !== curW || h !== curH) {
+      curW = w; curH = h;
+      renderer.setSize(w, h, false);
+      fitCamera(w, h);
+    }
+    if (sky && sky.update) sky.update(t, 1);      // the sky: snow, stars and aurora go on
+    if (magic && magic.update) magic.update(t, 1);
+    for (var kk = 0; kk < U.length; kk++) U[kk].uniforms.uT.value = t;
+    starHalo.material.uniforms.uI.value = 1.4 * haloS * (1 + 0.10 * Math.sin(1.3 * t));   // the crown breathes
+    rays.material.uniforms.uI.value = (0.85 + 0.15 * Math.sin(t * 2.2)) * haloS;          // the rays as in renderAt
+    rays.rotation.z = t * 0.08;
+    window.RestPart.draw();
+  }
+  function restLoop(t0) {                         // for ever: one frame every animation frame
+    var my = ++RUN, last = performance.now(), prevT = t0, frames = 0;
+    var run = function () {
+      if (my !== RUN) return;                     // a new start ended this loop
+      var now = performance.now(), d = now - last; last = now;
+      // at most 0.1 s at a time: a tab that was hidden never jumps; requestAnimationFrame
+      // stops by itself there, so nothing is wasted
+      if (d > 0 && d < 1000) prevT = prevT + Math.min(0.1, d / 1000);
+      restT = prevT; frames++;
+      restFrame(restT);
+      window._live = liveInfo(0, frames);         // at rest: the size of the big picture
+      requestAnimationFrame(run);
+    };
+    requestAnimationFrame(run);
   }
   function sizeLine() {                                  // B: fixed width per group, wide enough for the final value
     var el = document.getElementById("line");
@@ -630,8 +769,11 @@ window.DURATION = 15;
       try {
         var lp = window.LakePart; lp.build(ctx);
         var up = lp.update;
-        // the very last step: the mirror picture of the ice only every second frame
-        lake = { build: lp.build, update: function (t, k) { if (MIRROR_EVERY === 1 || (frameNo & 1) === 0) up(t, k); } };
+        // the very last step: the mirror picture of the ice only every MIRROR_EVERY-th frame,
+        // and always on the frame right after a level was set (its mirror buffer has a new size)
+        lake = { build: lp.build, update: function (t, k) {
+          if (mirrorNow || frameNo % MIRROR_EVERY === 0) { up(t, k); mirrorNow = false; }
+        } };
       } catch (e) { console.log("lake failed", e.message); }
     }
     if (window.MagicPart && window.MagicPart.build) { try { magic = window.MagicPart; window.MagicPart.build(ctx); } catch (e) { console.log("magic failed", e.message); } }
@@ -639,65 +781,86 @@ window.DURATION = 15;
     sizeLine();
     return performance.now() - tb;
   }
-  function measure13() {                          // four real draws, median of the last three
+  function measure13() {                          // three real draws at 13 s, each waited for with readPixels; the smaller of the last two
     var gl = renderer.getContext(), px = new Uint8Array(4), ts = [];
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 3; i++) {
       var a = performance.now();
       renderAt(13);
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);   // wait for the picture to be really done
       ts.push(performance.now() - a);
     }
-    var l = ts.slice(1).sort(function (x, y) { return x - y; });
-    return l[1];
+    return Math.min(ts[1], ts[2]);
   }
-  function chooseQ() {                            // the largest q whose frame is below 34 ms
-    var start = performance.now(), ms = 0, best = -1, i = 2;   // start in the middle: never the full size four times
-    while (i >= 0 && i < QSTEPS.length) {
-      QI = i; Q = QSTEPS[i];
-      ms = measure13();
-      var late = performance.now() - start > 1500;              // at most 1.5 s altogether
-      if (ms < 34) {
-        best = i;
-        if (late || i === QSTEPS.length - 1) break;
-        i = i + 1;                                              // try one step bigger
-        continue;
-      }
-      if (best >= 0) break;                                     // one that fitted is already found
-      if (i === 0) break;
-      if (late) { QI = i - 1; Q = QSTEPS[QI]; break; }          // time is up: the next smaller one
-      i = i - 1;                                                // one step smaller
+  function setLevel(name) {                       // everything a level means, at once
+    var lv = null;
+    for (var i = 0; i < LEVELS.length; i++) if (LEVELS[i].name === name) lv = LEVELS[i];
+    if (!lv) return;
+    LV = name;
+    Q = lv.q; MIRROR_EVERY = lv.every; mirrorNow = true;   // the next frame draws the mirror
+    var rt1 = window._composer && window._composer.renderTarget1, rt2 = window._composer && window._composer.renderTarget2;
+    if (rt1 && rt2 && rt1.samples !== lv.samples) {        // only when the number really changes the buffers are made again
+      rt1.samples = lv.samples; rt2.samples = lv.samples;
+      rt1.dispose(); rt2.dispose();
     }
-    if (best >= 0) { QI = best; Q = QSTEPS[best]; }
+    SAMPLES = lv.samples;
+    if (window._bloom) window._bloom.enabled = lv.bloom;
+    if (window.LakePart && window.LakePart.setMirror) {    // the ice: its own mirror picture, at the level's size
+      try { window.LakePart.setMirror(lv.mw, lv.mh); } catch (e) { console.log("mirror size failed", e.message); }
+    }
+  }
+  function cardName() {                           // the graphics card as the driver calls it
+    var gl = renderer.getContext(), ext = gl.getExtension("WEBGL_debug_renderer_info"), name = "";
+    if (ext) name = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || "");
+    else name = String(gl.getParameter(gl.RENDERER) || "");
+    return name;
+  }
+  function chooseLevel() {                        // one level for the whole film: measured once, never again
+    if (CHOSEN) { setLevel(CHOSEN); return; }     // already chosen: only set it again, measure nothing
+    var start = performance.now(), ms = 0, picked = "small";
+    if (FULL) picked = "full";                    // recordings: whole window times dpr, no measuring
+    else if (/SwiftShader|Basic Render|llvmpipe|Software/i.test(cardName())) picked = "soft";   // no real card: the soft picture, no measuring
+    else {
+      setLevel("full");
+      ms = measure13();
+      if (ms < 11) picked = "full";               // today's picture, exactly
+      else {
+        var down = ["light85", "light72", "light60"];
+        for (var i = 0; i < down.length && performance.now() - start < 700; i++) {   // more than 700 ms over: small at once
+          setLevel(down[i]); ms = measure13();
+          if (ms < 13) { picked = down[i]; break; }   // the first one quick enough
+        }
+      }
+    }
+    CHOSEN = picked;
+    setLevel(CHOSEN);
+    if (FULL) Q = window.devicePixelRatio || 1;   // whole window times dpr
     window._live = liveInfo(Math.round(ms), 0);
   }
-  function stepDown() {                           // only smaller, never bigger again
-    if (FULL) return;                             // quality=full: the size never steps down
-    if (QI < QSTEPS.length - 1) { QI++; Q = QSTEPS[QI]; return; }
-    // the smallest size is still too slow: the mirror picture only every second frame
-    MIRROR_EVERY = 2;
-  }
-  function askRedraw() {                           // the picture behind the field follows the window
-    if (!ASK || !window.READY) return;
-    renderAt(13);
+  function raiseMirror() {                        // during the film the size never changes: only the mirror comes less often
+    if (FULL) return;                             // quality=full keeps today's picture
+    if (MIRROR_EVERY < 4) MIRROR_EVERY++;         // at most every fourth frame
   }
   var askTimer = null;                             // the quiet 200 ms for a resize on the start page
   function play() {
+    if (window.TreeSound && window.TreeSound.start) window.TreeSound.start();   // the music starts with the film
     var de = document.documentElement;            // the film starts: the hint fades away
     if (de.classList) { de.classList.remove("pending"); de.classList.add("gone"); }
+    var my = ++RUN;                               // a new start ends this loop
     var t0 = performance.now(), last = t0, times = [], waitUntil = 0, frames = 0, avg = 0;
     var run = function () {
+      if (my !== RUN) return;                     // a new start took over: this loop is over
       var now = performance.now(), d = now - last; last = now;   // the real clock: a slow computer skips pictures
       if (d > 0 && d < 1000) { times.push(d); if (times.length > 12) times.shift(); }
       frames++;
       if (times.length === 12 && now > waitUntil) {
         var s = 0; for (var i = 0; i < 12; i++) s += times[i]; avg = s / 12;
-        if (avg > 41) { stepDown(); waitUntil = now + 1000; }    // judge again after 1 s
+        if (avg > 41) { raiseMirror(); waitUntil = now + 1000; }    // judge again after 1 s
       }
       var t = (now - t0) / 1000;
-      renderAt(Math.min(15, t));
+      renderAt(t);                                // t goes on: at rest snow, stars and aurora keep moving
       window._live = liveInfo(Math.round(avg * 10) / 10, frames);   // after the draw: the size really used
-      if (t < 15) { requestAnimationFrame(run); }
-      else if (!qs.has("t")) {                     // after the film: one small link, nothing else to click
+      if (t < 15) { requestAnimationFrame(run); return; }
+      if (!qs.has("t")) {                          // after the film: one small link, nothing else to click
         var a = document.createElement("a");
         a.id = "again";
         a.href = location.pathname + (FULL ? "?quality=full" : "");   // the switch stays in the address
@@ -705,14 +868,49 @@ window.DURATION = 15;
         document.body.appendChild(a);
         requestAnimationFrame(function () { a.style.opacity = "1"; });
       }
+      if (hasRest()) {                             // the living picture takes over: this loop ends here
+        var tRest = t;                             // the present time: the rest clock starts from it
+        beginRest(tRest, function () {
+          restLoop((performance.now() - t0) / 1000);   // the clock goes on from this moment, not from the strips
+        },
+          function () { renderAt((performance.now() - t0) / 1000); });   // the film picture while the strips come
+      }
     };
     requestAnimationFrame(run);
   }
+  function resetWorld() {                         // everything build and setup filled, back to its first values
+    RUN++;                                       // ends every old loop
+    atRest = false;
+    if (window.RestPart && window.RestPart.dispose) window.RestPart.dispose();
+    // the old materials live until the new tree has been drawn once: then the
+    // programs are used again and nothing is compiled anew
+    scene.traverse(function (o) {
+      var m = o.material; if (!m) return;
+      var ms = Array.isArray(m) ? m : [m];
+      for (var i = 0; i < ms.length; i++) if (oldMats.indexOf(ms[i]) < 0) oldMats.push(ms[i]);
+    });
+    var oc = window._composer;                   // its buffers go now, the programs stay
+    if (oc) { if (oc.renderTarget1) oc.renderTarget1.dispose(); if (oc.renderTarget2) oc.renderTarget2.dispose(); }
+    scene.clear();
+    U = []; UH = []; pts = []; boughMeshes = []; boughData = []; strPts = [];
+    strN = 0; strMaxY = null; stPos = []; stSz = []; stQu = []; stT = null; dustVel = [];
+    oR.fill(0);
+    sky = null; lake = null; magic = null; poolMat = null; hemi = null;
+    rnd = makeRnd();                             // the tree is the same as after a fresh loading
+    frameNo = 0; curW = 0; curH = 0;             // the sizes are set again
+    // the renderer, env, CHOSEN and the compiled programs stay
+  }
   function boot(d) {
-    data = { commits: d.commits || 0, newRepos: d.newRepos || 0, stars: d.stars || 0, followers: d.followers || 0, url: d.url || "" };
+    data = { commits: d.commits || 0, newRepos: d.newRepos || 0, stars: d.stars || 0, followers: d.followers || 0, url: d.url || "", savedOn: d.savedOn || "" };
     var tData = performance.now() - tDataStart;
     var ul = document.getElementById("url");
-    if (ul) { var m = data.url.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([^\/]+)\/?$/); ul.textContent = m ? "github.com/" + m[1] : (data.url || ""); }
+    if (ul) {
+      var m = data.url.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([^\/]+)\/?$/);
+      var line = m ? "github.com/" + m[1] : (data.url || "");
+      if (data.savedOn) line += " · numbers of " + data.savedOn;   // the saved tree says when
+      ul.textContent = line;
+      if (ul.style.setProperty) ul.style.setProperty("--len", String(line.length));   // so the line never leaves the window
+    }
     window.renderAt = renderAt;
     if (ONLY_T !== null && isFinite(ONLY_T)) {    // stills: full size, no hint, no adaptation
       console.info("film: github data " + Math.round(tData) + " ms");
@@ -722,33 +920,50 @@ window.DURATION = 15;
       window.READY = true;
       return;
     }
-    window._live = { q: Q, frames: 0, ms: 0, w: 0, h: 0, samples: SAMPLES };
-    if (FULL) { Q = window.devicePixelRatio || 1; MIRROR_EVERY = 1; }   // quality=full: whole window times dpr
+    var mine = ++BOOT;
+    window._live = { q: Q, frames: 0, ms: 0, w: 0, h: 0, samples: SAMPLES, level: LV };
     // the heavy building starts only after the hint has really been painted
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
+        if (mine !== BOOT) return;                             // the visitor was quicker: a newer start has begun
         var tBuild = setup();
         var tc = performance.now(), tCompile = 0;
         var go = function () {
+          if (mine !== BOOT) return;
           tCompile = performance.now() - tc;
           var tm = performance.now();
-          if (!ASK && !FULL) chooseQ();                         // chooseQ already draws at 13 s;
+          chooseLevel();                                        // chooseLevel already draws at 13 s;
                                                                 // the start page and quality=full never measure
           var tMeasure = performance.now() - tm;
           var tf = performance.now();
-          renderAt(ASK ? 13 : 0);                               // the one first picture, at the chosen size
+          renderAt(ASK ? 13 : 6);                               // the one first picture, at the chosen size; for the film: the warm-up at 6 s
           var tFirst = performance.now() - tf;
+          var tw = performance.now();
+          if (!ASK) renderAt(13);                               // and once at 13 s: nothing is made for the first time during the film
+          var tWarm = performance.now() - tw;
           if (ASK) {                                            // the start page: one still picture at 13 s,
-            document.documentElement.classList.add("ready");    // the picture fades in, nothing moves
-            window.READY = true;
-            window._live = liveInfo(0, 0);                      // the size of that one picture
+            if (hasRest()) {                                    // the big picture first, strip by strip
+              beginRest(15, function () {
+                restFrame(15);                                  // the still picture with the moving glows
+                document.documentElement.classList.add("ready");
+                window.READY = true;
+                window._live = liveInfo(0, 0);                  // the size of that one picture
+                restLoop(15);                                   // and it breathes, for ever
+              });
+            } else {                                            // no rest.js: the film picture at 15 s
+              renderAt(15);
+              document.documentElement.classList.add("ready");  // the picture fades in, nothing moves
+              window.READY = true;
+              window._live = liveInfo(0, 0);                    // the size of that one picture
+            }
             return;
           }
           console.info("film: github data " + Math.round(tData) + " ms");
           console.info("film: building " + Math.round(tBuild) + " ms");
           console.info("film: shaders (not blocking) " + Math.round(tCompile) + " ms");
-          console.info("film: choosing the size " + Math.round(tMeasure) + " ms");
+          console.info("film: choosing the level " + Math.round(tMeasure) + " ms");
           console.info("film: first picture " + Math.round(tFirst) + " ms");
+          if (!ASK) console.info("film: warm-up at 13 s " + Math.round(tWarm) + " ms");
           var longs = [["github data", tData], ["building", tBuild], ["first picture", tFirst]];
           for (var li = 0; li < longs.length; li++) if (longs[li][1] > longs[0][1]) longs[0] = longs[li];
           console.info("film: the longest is " + longs[0][0] + ", " + Math.round(longs[0][1]) + " ms");
@@ -784,29 +999,51 @@ window.DURATION = 15;
     if (kind === "network") return "GitHub did not answer. Check your connection and try again.";
     return "GitHub sent something unexpected. Please try again in a minute.";
   }
-  function startWith(message, name) {             // the start page instead of a film
+  function startWith(message, name, kind) {       // the start page instead of a film
     ASK = true;
-    if (window.StartPage) window.StartPage.show(message, name);
+    if (window.StartPage) window.StartPage.show(message, name, kind);
     boot(edge0);                                // the finished tree stands behind the field
   }
+  window.TreeFilm = {
+    grow: function (d) {                          // the button was pressed: grow here, no new page
+      ASK = false;                                // from now on the film
+      var de = document.documentElement;          // the start page leaves, the hint comes; portrait stays
+      de.className = de.className.split(/\s+/).filter(function (c) { return !/^(ask|ready|gone|still)$/.test(c); }).join(" ");
+      if (de.className.indexOf("pending") < 0) de.className = de.className ? de.className + " pending" : "pending";
+      var f = document.getElementById("gname");   // a phone closes its keyboard
+      if (f && f.blur) f.blur();
+      if (!d || d.source !== "saved") {           // the saved tree keeps its address
+        var name = d && d.username ? d.username : "";
+        var full = /[?&]quality=full(&|$)/.test(location.search) ? "&quality=full" : "";   // the switch stays
+        try {                                     // a page opened by double click may refuse it
+          history.replaceState(null, "", location.pathname + "?user=" + encodeURIComponent(name) + full);
+        } catch (e) { }
+      }
+      var ag = document.getElementById("again");  // the old link of the finished film
+      if (ag && ag.parentNode) ag.parentNode.removeChild(ag);
+      resetWorld();
+      boot(d);
+    }
+  };
   if (!qs.has("t") && !user && !qs.has("sample")) {
     startWith("", "");                            // nothing in the address: the start page
   } else if (window.GitHubData) {
     (user ? window.GitHubData.fetchProfile(user) : Promise.resolve(window.GitHubData.sample(sample)))
       .then(boot).catch(function (err) {
-        if (user && !qs.has("t") && window.StartPage) startWith(sayAbout(err, user), user);
+        if (user && !qs.has("t") && window.StartPage) startWith(sayAbout(err, user), user, err && err.kind ? err.kind : "");
         else boot(window.GitHubData.sample("big"));
       });
   } else boot({ commits: 0, newRepos: 0, stars: 0, followers: 0 });
-  // the picture behind the field must follow the window: draw it again on a new size
+  // the picture at rest must follow the window: while the film runs it does it by itself
   window.addEventListener("resize", function () {
-    if (!ASK) return;
+    if (!atRest) return;                          // renderAt follows the size every frame on its own
     // the big picture is too much work for every moment of the dragging: wait until the
     // window has been quiet for 200 ms, then draw once
     if (askTimer) clearTimeout(askTimer);
     askTimer = setTimeout(function () {
       askTimer = null;
-      if (ASK && window.READY) renderAt(13);
+      if (!window.READY || !atRest) return;       // only at rest it begins again
+      beginRest(restT, function () { restLoop(restT); });   // the big picture at the new size
     }, 200);
   });
 })();

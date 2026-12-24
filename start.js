@@ -1,6 +1,6 @@
 // start.js — the start page: one field for a GitHub link or username.
 // No drawing here; main.js shows the page and draws the picture behind it.
-// Public API: window.StartPage = { show(message) }.
+// Public API: window.StartPage = { show(message, name, kind) }.
 (function () {
   "use strict";
 
@@ -9,6 +9,7 @@
   var button = document.getElementById("ggo");
   var msg = document.getElementById("gmsg");
   var busy = false;
+  var savedBtn = null;      // the quiet button under the message, only for the saved tree
 
   // a window higher than wide: the block is centred at the top, everything by vw
   function setPortrait() {
@@ -101,10 +102,47 @@
   }
 
   function setMessage(text) {
-    if (msg) msg.textContent = text || "";
+    var t = text || "";
+    if (!msg) return;
+    msg.textContent = t;
+    // a long message must be readable, not cut off with dots
+    if (t.length > 60) { msg.style.whiteSpace = "normal"; msg.style.height = "auto"; }
+    else { msg.style.whiteSpace = ""; msg.style.height = ""; }
   }
 
-  function show(message, name) {
+  // made once, by script, right after the message line; hidden unless it is the
+  // saved tree of Edge0-AI. It looks like #ggo, only quiet: no fill, just a border.
+  function savedButton() {
+    if (!savedBtn) {
+      savedBtn = document.createElement("button");
+      savedBtn.id = "gsaved";
+      savedBtn.type = "button";
+      savedBtn.textContent = "See the tree of Edge0-AI";
+      savedBtn.style.cssText =
+        "display:none;height:calc(8.4 * var(--u));box-sizing:border-box;" +
+        "font-family:\"Helvetica Neue\", \"Segoe UI\", Arial, sans-serif;" +
+        "font-weight:700;font-size:calc(2.8 * var(--u));line-height:1;" +
+        "color:#ffd873;letter-spacing:0.02em;" +
+        "background:transparent;border:1px solid rgba(255,216,115,0.75);cursor:pointer;" +
+        "border-radius:calc(1.2 * var(--u));padding:0 calc(2.6 * var(--u));" +
+        "white-space:nowrap;margin-top:calc(1.6 * var(--u));";
+      if (msg && msg.parentNode) msg.parentNode.insertBefore(savedBtn, msg.nextSibling);
+      savedBtn.addEventListener("click", function () {
+        // the music may only start from a click, too
+        if (window.TreeSound && window.TreeSound.arm) window.TreeSound.arm();
+        var d = window.GitHubData && window.GitHubData.saved ? window.GitHubData.saved() : null;
+        if (d && window.TreeFilm && window.TreeFilm.grow) { window.TreeFilm.grow(d); return; }
+        go(d && d.username ? d.username : "Edge0-AI");  // the old way, if there is no film to grow
+      });
+    }
+    return savedBtn;
+  }
+
+  function showSaved(on) {
+    savedButton().style.display = on ? "inline-block" : "none";
+  }
+
+  function show(message, name, kind) {
     // make sure the page is the start page, then say something and take the focus
     var de = document.documentElement;
     if (de.className.indexOf("ask") < 0) de.className = de.className.replace(/(^|\s)(pending|gone|still)(\s|$)/g, " ").trim();
@@ -114,11 +152,11 @@
     if (name && field && !field.value) field.value = name;   // the name stays in the field
     askFit();                                                  // the name may be long
     setMessage(message || "");
+    showSaved(kind === "ratelimit");                          // quiet button for the saved tree
     if (field) { try { field.focus(); } catch (e) { /* the page has no focus yet */ } }
   }
 
   function go(name) {
-    // same page, with the real spelling from GitHub: the numbers are cached now
     var path = location.pathname;
     var hash = location.hash;
     // the switch for recordings stays in the address
@@ -132,9 +170,13 @@
     var name = parseName(field ? field.value : "");
     if (!name) {
       setMessage("That does not look like a GitHub name or link.");
+      showSaved(false);                                       // no new name, no saved tree yet
       if (field) { try { field.focus(); } catch (e) { } }
       return;
     }
+    // still inside the click: only here a browser lets music start
+    if (window.TreeSound && window.TreeSound.arm) window.TreeSound.arm();
+    showSaved(false);                                         // a new name: hide the quiet button
     busy = true;
     if (button) button.disabled = true;
     setMessage("Reading GitHub...");
@@ -149,7 +191,11 @@
       p.then(function (data) {
         var real = data && data.username ? data.username : name;
         busy = false;
-        go(real);
+        if (data && window.TreeFilm && window.TreeFilm.grow) {
+          window.TreeFilm.grow(data);                         // grow here, no new page
+          return;
+        }
+        go(real);                                             // the old way, if there is no film to grow
       }, function (err) {
         busy = false;
         if (button) button.disabled = false;
@@ -165,13 +211,18 @@
           text = "GitHub sent something unexpected. Please try again in a minute.";
         }
         setMessage(text);
+        showSaved(kind === "ratelimit");                      // quiet button for the saved tree
         if (field) { try { field.focus(); } catch (e) { } }
       });
     } else {
       // a plain object came back, not a promise
       var real = p && p.username ? p.username : name;
       busy = false;
-      go(real);
+      if (p && window.TreeFilm && window.TreeFilm.grow) {
+        window.TreeFilm.grow(p);                              // grow here, no new page
+        return;
+      }
+      go(real);                                               // the old way, if there is no film to grow
     }
   }
 

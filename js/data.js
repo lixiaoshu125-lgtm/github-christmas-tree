@@ -58,6 +58,37 @@
               languages: [{ name: "JavaScript", count: 40 }, { name: "Python", count: 20 }] }
   };
 
+  // One profile kept by hand, on 23 December 2026. It is used only when GitHub
+  // has used up its hourly questions for this very account (see fetchProfile).
+  var SAVED = {
+    username: "Edge0-AI",
+    type: "Organization",
+    url: "github.com/Edge0-AI",
+    commits: 470,
+    newRepos: 5,
+    stars: 12667,
+    followers: 1192,
+    languages: [{ name: "Python", count: 3 }, { name: "C++", count: 1 }],
+    savedOn: "23 December 2026"
+  };
+
+  // A fresh copy of that profile, so nobody can scribble on it. It says where
+  // the numbers come from, and is never written to the cache.
+  function saved() {
+    return {
+      username: SAVED.username,
+      type: SAVED.type,
+      url: SAVED.url,
+      commits: SAVED.commits,
+      newRepos: SAVED.newRepos,
+      stars: SAVED.stars,
+      followers: SAVED.followers,
+      languages: SAVED.languages.map(function (l) { return { name: l.name, count: l.count }; }),
+      savedOn: SAVED.savedOn,
+      source: "saved"
+    };
+  }
+
   function GitHubDataError(kind, message, detail) {
     var e = new Error(message);
     e.name = "GitHubDataError";
@@ -146,8 +177,9 @@
     if (res.status === 403 || res.status === 429) {
       var mins = waitMinutes(res);
       return GitHubDataError("ratelimit",
-        "GitHub's rate limit was hit — try again in about " + mins + " minute" +
-        (mins === 1 ? "" : "s") + ".", { status: res.status, what: what });
+        "GitHub answers only 60 questions an hour from one network, and they are used up. " +
+        "Try again in about " + mins + " minute" + (mins === 1 ? "" : "s") + ".",
+        { status: res.status, what: what, minutes: mins });
     }
     return GitHubDataError("bad", "GitHub replied " + res.status + " instead of the " + what + ".",
       { status: res.status, what: what });
@@ -221,7 +253,12 @@
 
           var st = typeof r.stargazers_count === "number" && r.stargazers_count > 0 ? r.stargazers_count : 0;
           stars += st;
-          if (typeof r.name === "string" && r.name) owned.push({ name: r.name, stars: st });
+          // pushed_at is kept too: a repository nobody touched this year cannot
+          // have commits in it, so we do not have to ask about it.
+          if (typeof r.name === "string" && r.name) {
+            owned.push({ name: r.name, stars: st,
+                         pushedAt: typeof r.pushed_at === "string" ? r.pushed_at : "" });
+          }
 
           var lang = typeof r.language === "string" ? r.language.trim() : "";
           if (!lang) continue; // GitHub does not label every repository
@@ -283,6 +320,9 @@
   // first. The last page number in the Link header is the count; without a
   // Link header the answer itself (0 or 1) is the count. An empty repository
   // answers 409: that is 0. Any other failure fails the whole profile.
+  // A repository whose pushed_at is earlier than the first of January cannot
+  // have commits in this year: count 0, no question asked. No pushed_at at all
+  // means we cannot judge, so we ask.
   function fetchOrgCommits(login, repos) {
     var list = repos.slice().sort(function (a, b) {
       if (b.stars !== a.stars) return b.stars - a.stars;
@@ -292,12 +332,14 @@
     var until = YEAR + "-12-31T23:59:59Z";
     function one(i, total) {
       if (i >= list.length) return Promise.resolve(total);
-      var repo = list[i].name;
+      var repo = list[i];
+      // Nothing pushed before this year began: 0 commits, without asking.
+      if (repo.pushedAt && repo.pushedAt < since) return one(i + 1, total);
       return get("https://api.github.com/repos/" + encodeURIComponent(login) + "/" +
-                 encodeURIComponent(repo) + "/commits?since=" + since + "&until=" + until + "&per_page=1")
+                 encodeURIComponent(repo.name) + "/commits?since=" + since + "&until=" + until + "&per_page=1")
         .then(function (res) {
           if (res.status === 409) return one(i + 1, total); // empty repository
-          if (!res.ok) throw fail(res, "commits of " + repo);
+          if (!res.ok) throw fail(res, "commits of " + repo.name);
           var n = lastPage(res.headers && res.headers.get ? res.headers.get("link") : null);
           if (n === null) n = Array.isArray(res.body) ? res.body.length : 0;
           return one(i + 1, total + n);
@@ -310,6 +352,7 @@
     var name = cleanName(username);
     var cached = readCache(name);
     if (cached) return Promise.resolve(cached);
+    var wanted = name.toLowerCase(); // the name as it was asked for, in any spelling
 
     return fetchUser(name) // 1: login + followers + type
       .then(function (u) {
@@ -348,6 +391,13 @@
         };
         writeCache(raw.login, data);
         return data;
+      })
+      .catch(function (err) {
+        // The hourly questions are used up: for this one account answer from
+        // the saved numbers. It is never cached, so live numbers come back
+        // by themselves as soon as GitHub answers again.
+        if (err && err.kind === "ratelimit" && wanted === "edge0-ai") return saved();
+        throw err;
       });
   }
 
@@ -372,6 +422,7 @@
     YEAR: YEAR,
     fetchProfile: fetchProfile,
     sample: sample,
+    saved: saved,
     samples: Object.keys(SAMPLES),
     GitHubDataError: GitHubDataError
   };

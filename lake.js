@@ -2,7 +2,8 @@
 // Sets window.LakePart = { build(ctx), update(t, k) }. Own shaders write linear colour below 1.
 (function () {
   "use strict";
-  var T, scene, rd, rnd, cam, ice, iceMat, island, snowMat, banks = [], pineMeshes = [], snowMesh, pineMat, snowPMat, rt, mCam, S1, M1, vn, gG = 1;
+  var T, scene, rd, rnd, cam, ice, iceMat, island, snowMat, banks = [], pineMeshes = [], snowMesh, pineMat, snowPMat, rt, mCam, S1, M1, vn, gG = 1, dsW = 0, dsH = 0;
+  var wantW = 0, wantH = 0;   // the wish of setMirror, when it comes before build
   var GA = 2.399, V = [], C = [];
   function ss(a, b, x) { var t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
 
@@ -161,6 +162,9 @@
 
   function build(ctx) {
     T = ctx.THREE; scene = ctx.scene; rd = ctx.renderer; rnd = ctx.rnd; cam = ctx.camera;
+    // a second build starts from nothing: old banks and pines would stay
+    banks = []; pineMeshes = [];
+    if (rt) { rt.dispose(); rt = null; }
     var GV = [0, 0.18, 0.34, 0.52, 0.74, 1.0, 1.25];      // glow of the class: only the warm self light follows it
     gG = GV[ctx.cls && ctx.cls >= 1 && ctx.cls <= 6 ? ctx.cls : 5];
     vn = mkN(20261222);
@@ -169,6 +173,7 @@
     // far past the frame on every side: no rim of the plane visible in the corners
     ice = new T.Mesh(new T.PlaneGeometry(140, 240, 1, 1), iceMat);
     ice.rotation.x = -Math.PI / 2; ice.position.set(0, 0, -60.0); scene.add(ice);
+    if (dsW && dsH) iceMat.uniforms.uRes.value.set(dsW, dsH);
     // snow island: hand's breadth wider than the gifts ring, warm light near the gifts
     var R = 42, SG = 120, pos = [], idx = [];
     function edge(th) { return 1 + 0.22 * vn(Math.cos(th) * 1.7 + 3.1, Math.sin(th) * 1.7 + 7.4) - 0.11; }
@@ -223,15 +228,24 @@
     }
     buildPines();
     // mirror target + camera
-    rt = new T.WebGLRenderTarget(1024, 576, {
+    var mw = wantW && wantH ? wantW : 1024, mh = wantW && wantH ? wantH : 576;
+    rt = new T.WebGLRenderTarget(mw, mh, {
       type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter,
       wrapS: T.ClampToEdgeWrapping, wrapT: T.ClampToEdgeWrapping, depthBuffer: true, stencilBuffer: false
     });
     rt.texture.colorSpace = T.NoColorSpace; rt.texture.generateMipmaps = false;
     iceMat.uniforms.uM.value = rt.texture;
-    mCam = new T.PerspectiveCamera(38, 16 / 9, 0.1, 600); mCam.matrixAutoUpdate = false;
+    mCam = new T.PerspectiveCamera(38, mw / mh, 0.1, 600); mCam.matrixAutoUpdate = false;
     S1 = new T.Matrix4().makeScale(1, -1, 1); M1 = new T.Matrix4();
   }
+
+  function setMirror(w, h) {
+    w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
+    wantW = w; wantH = h;
+    if (rt && (rt.width !== w || rt.height !== h)) { rt.setSize(w, h); }
+    if (mCam) mCam.aspect = w / h;
+  }
+  function mirrorHeight() { return rt ? rt.height : (wantH || 576); }
 
   var M4, Q4, V3, SV, SD0;
   function buildPines() {
@@ -295,18 +309,23 @@
     mCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
     var prevT = rd.toneMapping, prevE = rd.toneMappingExposure, prevRT = rd.getRenderTarget();
     rd.toneMapping = T.NoToneMapping; rd.toneMappingExposure = 1;
+    // the shooting stars never belong in the mirror: hide them by their object,
+    // so it works with any mirror size
+    var mp = window.MagicPart;
+    if (mp && mp.inMirror) mp.inMirror(true);
     var hid = [ice, island]; // banks stay in the mirror: their hidden silhouette made a hard line on the ice
     for (var i = 0; i < hid.length; i++) hid[i].visible = false;
     rd.setRenderTarget(rt); rd.clear();
     rd.render(scene, mCam);
     for (var i = 0; i < hid.length; i++) hid[i].visible = true;
+    if (mp && mp.inMirror) mp.inMirror(false);
     rd.setRenderTarget(prevRT); rd.toneMapping = prevT; rd.toneMappingExposure = prevE;
   }
 
   function update(t, k) {
     var d = rd.domElement;
     iceMat.uniforms.uT.value = t; iceMat.uniforms.uK.value = k;
-    iceMat.uniforms.uRes.value.set(Math.max(1, d.width), Math.max(1, d.height));
+    iceMat.uniforms.uRes.value.set(dsW || Math.max(1, d.width), dsH || Math.max(1, d.height));
     iceMat.uniforms.uRaw.value = location.search.indexOf("raw=1") >= 0 ? 1 : 0;
     snowMat.uniforms.uT.value = t; snowMat.uniforms.uK.value = k;
     pineMat.uniforms.uT.value = t; pineMat.uniforms.uK.value = k;
@@ -315,5 +334,10 @@
     mirror();
   }
 
-  window.LakePart = { build: build, update: update };
+  window.LakePart = { build: build, update: update, setMirror: setMirror, mirrorHeight: mirrorHeight };
+  function drawSize(w, h) {
+    dsW = w > 0 ? Math.max(1, w) : 0; dsH = h > 0 ? Math.max(1, h) : 0;
+    if (iceMat && dsW && dsH) iceMat.uniforms.uRes.value.set(dsW, dsH);
+  }
+  window.LakePart.drawSize = drawSize;
 })();

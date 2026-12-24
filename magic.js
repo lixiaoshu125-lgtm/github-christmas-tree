@@ -167,6 +167,10 @@
   function build(ctx) {
     T = ctx.THREE; scene = ctx.scene; cam = ctx.camera; glow = ctx.glow;
     cls = typeof ctx.cls === "number" ? ctx.cls : 5;
+    // a second build starts from nothing: no old materials, points or globals
+    flMat = plMat = ringMat = wallMat = spkMat = shMat = null;
+    shPts = shA = shS = null;
+    delete window._magicWall; delete window._magicStars;
     if (cls < 5) return;
     vn = mkN(20261222);
     var rnd = own(135791357);
@@ -347,5 +351,9 @@
     }
   }
 
-  window.MagicPart = { build: build, update: update };
+  // in the mirror picture the shooting stars must not show: hide the points
+  // object itself, so any mirror size works; the uH test in SH_FS stays
+  function inMirror(on) { if (shPts) shPts.visible = !on; }
+
+  window.MagicPart = { build: build, update: update, inMirror: inMirror };
 })();
